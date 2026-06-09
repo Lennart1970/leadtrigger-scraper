@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leadtrigger Exhibitor Scraper</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --border: #2d3a4f;
+      --text: #e8edf4;
+      --muted: #8b9cb3;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    header { margin-bottom: 2rem; }
+    h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); margin-top: 0.5rem; font-size: 0.95rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem; }
+    input[type="url"] {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+    }
+    input[type="url"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+    }
+    .options { display: flex; gap: 1.5rem; margin-top: 1rem; flex-wrap: wrap; }
+    .options label { display: flex; align-items: center; gap: 0.5rem; color: var(--text); cursor: pointer; }
+    .actions { display: flex; gap: 0.75rem; margin-top: 1.25rem; flex-wrap: wrap; }
+    button {
+      padding: 0.65rem 1.25rem;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button.primary { background: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    button.secondary:hover { border-color: var(--muted); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-top: 0.75rem; }
+    .meta span { color: var(--text); }
+    .log { font-family: ui-monospace, monospace; font-size: 0.8rem; color: var(--muted); white-space: pre-wrap; }
+    .note {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fcd34d;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    td a { color: var(--accent); text-decoration: none; }
+    td a:hover { text-decoration: underline; }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      background: rgba(59, 130, 246, 0.15);
+      color: #93c5fd;
+    }
+    .stats { display: flex; gap: 1.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .stat strong { display: block; font-size: 1.25rem; color: var(--success); }
+    .hidden { display: none; }
+    .error { color: #f87171; margin-top: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Leadtrigger Exhibitor Scraper</h1>
+      <p class="subtitle">Paste an event URL to discover exhibitor lists and extract company domains.</p>
+    </header>
+
+    <section class="card">
+      <label for="url">Event or exhibitor page URL</label>
+      <input type="url" id="url" placeholder="https://example.com/exhibitors" />
+
+      <div class="options">
+        <label><input type="checkbox" id="pilot" checked /> Pilot mode (10 exhibitors)</label>
+        <label><input type="checkbox" id="enrich" checked /> Enrich missing domains via Serper</label>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="scrapeBtn">Run scrape</button>
+        <button class="secondary hidden" id="csvBtn">Download CSV</button>
+      </div>
+      <p class="error hidden" id="error"></p>
+    </section>
+
+    <section class="card hidden" id="resultsCard">
+      <div class="stats">
+        <div class="stat"><strong id="countStat">0</strong> exhibitors</div>
+        <div class="stat"><strong id="domainStat">0</strong> with domain</div>
+        <div class="stat"><span class="badge" id="patternBadge">—</span></div>
+      </div>
+      <p class="meta">Target: <span id="targetUrl">—</span></p>
+      <div class="note hidden" id="note"></div>
+      <details style="margin: 1rem 0;">
+        <summary style="cursor:pointer;color:var(--muted);font-size:0.85rem;">Discovery log</summary>
+        <pre class="log" id="discoveryLog"></pre>
+      </details>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Company</th><th>Domain</th><th>Website</th></tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById("url");
+    const pilotCheck = document.getElementById("pilot");
+    const enrichCheck = document.getElementById("enrich");
+    const scrapeBtn = document.getElementById("scrapeBtn");
+    const csvBtn = document.getElementById("csvBtn");
+    const errorEl = document.getElementById("error");
+    const resultsCard = document.getElementById("resultsCard");
+    let lastCsv = "";
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.classList.toggle("hidden", !msg);
+    }
+
+    scrapeBtn.addEventListener("click", async () => {
+      const url = urlInput.value.trim();
+      if (!url) {
+        showError("Please enter a URL.");
+        return;
+      }
+
+      showError("");
+      scrapeBtn.disabled = true;
+      scrapeBtn.textContent = "Scraping…";
+
+      try {
+        const res = await fetch("/api/scrape", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url,
+            pilot: pilotCheck.checked,
+            enrich: enrichCheck.checked,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Scrape failed");
+
+        lastCsv = data.csv;
+        document.getElementById("countStat").textContent = data.count;
+        document.getElementById("domainStat").textContent = data.with_domain;
+        document.getElementById("patternBadge").textContent = data.pattern;
+        document.getElementById("targetUrl").textContent = data.target_url;
+        document.getElementById("discoveryLog").textContent =
+          (data.discovery_log || []).join("\n") || "—";
+
+        const noteEl = document.getElementById("note");
+        if (data.note) {
+          noteEl.textContent = data.note;
+          noteEl.classList.remove("hidden");
+        } else {
+          noteEl.classList.add("hidden");
+        }
+
+        const tbody = document.getElementById("tableBody");
+        tbody.innerHTML = data.results.map((r) => `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.domain || "—")}</td>
+            <td>${r.website ? `<a href="${escapeAttr(r.website)}" target="_blank" rel="noopener">${escapeHtml(r.website)}</a>` : "—"}</td>
+          </tr>
+        `).join("");
+
+        resultsCard.classList.remove("hidden");
+        csvBtn.classList.remove("hidden");
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        scrapeBtn.disabled = false;
+        scrapeBtn.textContent = "Run scrape";
+      }
+    });
+
+    csvBtn.addEventListener("click", () => {
+      const blob = new Blob([lastCsv], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "exhibitors.csv";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g,"&quot;");
+    }
+  </script>
+</body>
+</html>

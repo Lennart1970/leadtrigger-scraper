@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+venv/
+*.csv
+progress.json
+saved_page.html
+.DS_Store
