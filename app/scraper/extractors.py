@@ -157,6 +157,146 @@ def extract_az_tabs(url: str, limit: int | None = None) -> list[dict]:
     return all_exhibitors
 
 
+def _parse_finderr_payload(data) -> list[dict]:
+    """Normalize Finderr API / network JSON into exhibitor rows."""
+    rows: list[dict] = []
+
+    def add_row(name: str, website: str = "") -> None:
+        name = (name or "").strip()
+        if not name or len(name) < 2:
+            return
+        rows.append({
+            "name": name,
+            "website": website,
+            "domain": clean_domain(website),
+        })
+
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict):
+                add_row(
+                    item.get("name") or item.get("companyName") or item.get("Exhi_Name", ""),
+                    item.get("website") or item.get("url") or item.get("WebSite", "") or "",
+                )
+        return rows
+
+    if not isinstance(data, dict):
+        return rows
+
+    for key in ("data", "results", "items", "exhibitors", "companies", "hits"):
+        block = data.get(key)
+        if isinstance(block, list):
+            for item in block:
+                if isinstance(item, dict):
+                    add_row(
+                        item.get("name") or item.get("companyName") or item.get("Exhi_Name", ""),
+                        item.get("website") or item.get("url") or item.get("WebSite", "") or "",
+                    )
+            if rows:
+                return rows
+
+    return rows
+
+
+def extract_finderr(url: str, limit: int | None = None) -> list[dict]:
+    from playwright.sync_api import sync_playwright
+
+    captured: list = []
+    results: list[dict] = []
+    seen: set[str] = set()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+
+        def handle_response(response):
+            req_url = response.url.lower()
+            if "catalog/search" not in req_url and "catalog/get" not in req_url:
+                return
+            try:
+                if response.status != 200:
+                    return
+                body = response.json()
+                captured.append(body)
+            except Exception:
+                pass
+
+        page.on("response", handle_response)
+        page.goto(url, wait_until="domcontentloaded", timeout=90000)
+        page.wait_for_timeout(4000)
+
+        for selector in [
+            "button:has-text('Accept')",
+            "button:has-text('Accept all')",
+            ".p-paginator-next",
+        ]:
+            try:
+                page.click(selector, timeout=2000)
+                page.wait_for_timeout(1000)
+                break
+            except Exception:
+                pass
+
+        max_scrolls = 8 if limit else 40
+        prev_count = 0
+        stall = 0
+        for _ in range(max_scrolls):
+            for payload in captured:
+                for row in _parse_finderr_payload(payload):
+                    if row["name"] not in seen:
+                        seen.add(row["name"])
+                        results.append(row)
+                        if limit and len(results) >= limit:
+                            break
+                if limit and len(results) >= limit:
+                    break
+            if limit and len(results) >= limit:
+                break
+
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            page.wait_for_timeout(1500)
+            try:
+                page.click(".p-paginator-next:not(.p-disabled)", timeout=1000)
+                page.wait_for_timeout(1500)
+            except Exception:
+                pass
+
+            if len(results) == prev_count:
+                stall += 1
+                if stall >= 3:
+                    break
+            else:
+                stall = 0
+                prev_count = len(results)
+
+        if not results:
+            soup = BeautifulSoup(page.content(), "html.parser")
+            for card in soup.find_all(
+                ["app-standalone-catalog-company-list-item", "div", "article", "li"],
+                class_=re.compile(r"company|exhibitor|catalog", re.I),
+            ):
+                name_tag = card.find(["h2", "h3", "h4", "strong", "span"])
+                if not name_tag:
+                    continue
+                name = name_tag.get_text(strip=True)
+                if not name or name in seen or len(name) < 2:
+                    continue
+                seen.add(name)
+                link = card.find("a", href=True)
+                website = link["href"] if link and link["href"].startswith("http") else ""
+                results.append({
+                    "name": name,
+                    "website": website,
+                    "domain": clean_domain(website),
+                })
+                if limit and len(results) >= limit:
+                    break
+
+        browser.close()
+
+    return _cap(results, limit)
+
+
 def extract_infinite_scroll(url: str, limit: int | None = None) -> list[dict]:
     from playwright.sync_api import sync_playwright
 

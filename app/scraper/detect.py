@@ -6,6 +6,9 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LeadtriggerScraper/1.0)"}
 
 
 def detect_pattern(url: str) -> str:
+    if "finderr.cloud" in url.lower():
+        return "tier_8_finderr"
+
     try:
         r = requests.get(url, timeout=10, headers=HEADERS, allow_redirects=True)
         html = r.text

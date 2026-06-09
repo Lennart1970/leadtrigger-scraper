@@ -4,6 +4,7 @@ from .discovery import discover_exhibitor_url, find_via_iframe
 from .extractors import (
     enrich_with_serper,
     extract_az_tabs,
+    extract_finderr,
     extract_infinite_scroll,
     extract_nextjs,
     extract_static_html,
@@ -26,6 +27,7 @@ def scrape_event(
         if iframe_url:
             target_url = iframe_url
             pattern = detect_pattern(target_url)
+            discovery_log.append(f"Pattern follow-up iframe: {iframe_url}")
 
     results: list[dict] = []
     note = ""
@@ -36,6 +38,8 @@ def scrape_event(
         results = extract_az_tabs(target_url, limit)
     elif pattern == "tier_5_static_html":
         results = extract_static_html(target_url, limit)
+    elif pattern == "tier_8_finderr":
+        results = extract_finderr(target_url, limit)
     elif pattern == "tier_7_infinite_scroll":
         results = extract_infinite_scroll(target_url, limit)
     elif pattern in ("tier_1_algolia", "tier_6_cloudflare"):
